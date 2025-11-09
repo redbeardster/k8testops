@@ -1,3 +1,4 @@
+// Альтернативная версия с отдельными флагами для verb и resource
 package main
 
 import (
@@ -5,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
 	"text/tabwriter"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
@@ -19,7 +19,8 @@ func main() {
 		user       = flag.String("user", "", "ServiceAccount для проверки (format: system:serviceaccount:namespace:name)")
 		sa         = flag.String("sa", "", "ServiceAccount name (использует namespace из флага)")
 		namespace  = flag.String("namespace", "default", "Namespace для проверки")
-		operation  = flag.String("op", "", "Операция для тестирования (format: verb/resource или create/pods)")
+		verb       = flag.String("verb", "", "Действие для проверки (get, list, create, etc.)")
+		resource   = flag.String("resource", "", "Ресурс для проверки (pods, deployments, etc.)")
 		kubeconfig = flag.String("kubeconfig", "", "Путь к kubeconfig")
 	)
 
@@ -48,33 +49,19 @@ func main() {
 		os.Exit(1)
 	}
 
-	if *operation != "" {
+	if *verb != "" && *resource != "" {
 		// Тестируем конкретную операцию
-		testSpecificOperation(clientset, *namespace, targetUser, *operation)
-	} else {
+		testSpecificOperation(clientset, *namespace, targetUser, *resource, *verb)
+	} else if *verb == "" && *resource == "" {
 		// Показываем все доступные операции для этой роли
 		testRoleOperations(clientset, *namespace, targetUser)
+	} else {
+		fmt.Println("❌ Укажите оба параметра: -verb и -resource")
+		os.Exit(1)
 	}
 }
 
-func testSpecificOperation(clientset *kubernetes.Clientset, namespace, user, operation string) {
-	// Разбиваем операцию на verb и resource
-	parts := strings.Split(operation, "/")
-	if len(parts) != 2 {
-		fmt.Printf("❌ Неверный формат операции: %s\n", operation)
-		fmt.Printf("   Используйте: verb/resource (например: create/pods или get/pods)\n")
-		return
-	}
-
-	verb := strings.TrimSpace(parts[0])
-	resource := strings.TrimSpace(parts[1])
-
-	if verb == "" || resource == "" {
-		fmt.Printf("❌ Неверный формат операции: %s\n", operation)
-		fmt.Printf("   Используйте: verb/resource (например: create/pods или get/pods)\n")
-		return
-	}
-
+func testSpecificOperation(clientset *kubernetes.Clientset, namespace, user, resource, verb string) {
 	allowed, reason := checkUserPermission(clientset, namespace, user, resource, verb)
 
 	fmt.Printf("🔍 Тестирование операции для: %s\n", user)
@@ -91,6 +78,8 @@ func testSpecificOperation(clientset *kubernetes.Clientset, namespace, user, ope
 		}
 	}
 }
+
+// ... остальные функции остаются такими же как в предыдущем коде ...
 
 func testRoleOperations(clientset *kubernetes.Clientset, namespace, user string) {
 	fmt.Printf("🔍 Тестирование прав для: %s\n", user)
